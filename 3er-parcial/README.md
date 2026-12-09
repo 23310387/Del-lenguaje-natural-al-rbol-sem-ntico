@@ -129,8 +129,3 @@ Se conserva el módulo del segundo parcial:
 - Construcción del árbol.
 - Identificación de ramas abiertas y cerradas.
 - Análisis de consistencia.
-
-## Autor
-
-Proyecto académico - Tercer parcial.
-Motor de inferencia con lógica proposicional.

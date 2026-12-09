@@ -1,9 +1,8 @@
-
 import tkinter as tk
 from tkinter import ttk, messagebox
 import threading
 
-from motor_original import resolver
+from motor import resolver, EJEMPLO
 from encadenamiento import (
     encadenamiento_adelante,
     encadenamiento_atras
@@ -21,8 +20,10 @@ class Aplicacion(tk.Tk):
         self.minsize(800, 600)
 
         self.voz = SistemaVoz()
+        self.ultimo_resultado = ""
 
         self.crear_interfaz()
+        self.cargar_ejemplo()
 
     def crear_interfaz(self):
 
@@ -32,33 +33,32 @@ class Aplicacion(tk.Tk):
         ttk.Label(
             encabezado,
             text="MOTOR DE INFERENCIA",
-            font=("Arial", 18, "bold")
+            font=("Arial", 19, "bold")
         ).pack(anchor="w")
 
         ttk.Label(
             encabezado,
-            text="Lógica proposicional | Árboles semánticos | "
-                 "Encadenamientos | Voz"
+            text="Árboles semánticos | Encadenamiento "
+                 "hacia adelante y atrás | Interfaz de voz"
         ).pack(anchor="w")
 
-        # Entrada de reglas y hechos
-        marco = ttk.LabelFrame(
+        entrada = ttk.LabelFrame(
             self,
-            text="Base de conocimiento",
+            text="Reglas y hechos (uno por línea)",
             padding=10
         )
-        marco.pack(fill="x", padx=12, pady=5)
+        entrada.pack(fill="x", padx=12, pady=5)
 
         self.entrada = tk.Text(
-            marco,
-            height=7,
+            entrada,
+            height=6,
             font=("Consolas", 11),
             wrap="word"
         )
         self.entrada.pack(fill="x")
 
-        botones = ttk.Frame(marco)
-        botones.pack(fill="x", pady=7)
+        botones = ttk.Frame(entrada)
+        botones.pack(fill="x", pady=6)
 
         ttk.Button(
             botones,
@@ -74,11 +74,10 @@ class Aplicacion(tk.Tk):
 
         self.estado = ttk.Label(
             botones,
-            text="Listo"
+            text="Sistema listo"
         )
         self.estado.pack(side="right")
 
-        # Pestañas
         self.pestanas = ttk.Notebook(self)
         self.pestanas.pack(
             fill="both",
@@ -87,115 +86,52 @@ class Aplicacion(tk.Tk):
             pady=10
         )
 
-        self.txt_atom = self.crear_pestana(
+        self.tab_atom, self.txt_atom = self.crear_pestana(
             "Átomos y fórmulas"
         )
 
-        self.txt_arbol = self.crear_pestana(
+        self.tab_arbol, self.txt_arbol = self.crear_pestana(
             "Árbol semántico"
         )
 
-        self.txt_adelante = self.crear_pestana(
+        self.tab_adelante, self.txt_adelante = self.crear_pestana(
             "Hacia adelante"
         )
 
-        self.txt_atras = self.crear_pestana(
+        self.tab_atras, self.txt_atras = self.crear_pestana(
             "Hacia atrás"
         )
 
-        self.txt_voz = self.crear_pestana(
+        self.tab_voz, self.txt_voz = self.crear_pestana(
             "Interfaz de voz"
         )
 
-        self.txt_resultado = self.crear_pestana(
-            "Resultados"
+        self.tab_resultado, self.txt_resultado = self.crear_pestana(
+            "Resultado"
         )
 
-        # Controles de encadenamiento hacia atrás
-        controles = ttk.Frame(self.pestanas.tabs()[
-            self.pestanas.tabs().index(
-                self.pestanas.tabs()[3]
-            )
-        ])
+        self.crear_controles_atras()
+        self.crear_controles_voz()
 
-        # La meta se coloca en la pestaña de atrás.
-        self.meta = tk.StringVar()
-
-        ttk.Label(
-            controles,
-            text="Meta que deseas demostrar:"
-        ).pack(side="left", padx=5)
-
-        self.campo_meta = ttk.Entry(
-            controles,
-            textvariable=self.meta,
-            width=35
-        )
-        self.campo_meta.pack(side="left", padx=5)
-
-        ttk.Button(
-            controles,
-            text="Demostrar meta",
-            command=self.ejecutar_atras
-        ).pack(side="left", padx=5)
-
-        controles.pack(
-            before=self.txt_atras.master.winfo_children()[0],
-            fill="x",
-            padx=5,
-            pady=5
-        )
-
-        # Controles de voz
-        marco_voz = ttk.Frame(self.txt_voz.master)
-
-        ttk.Button(
-            marco_voz,
-            text="🎤 Dictar reglas y hechos",
-            command=self.dictar_reglas
-        ).pack(side="left", padx=5)
-
-        ttk.Button(
-            marco_voz,
-            text="🎤 Dictar meta",
-            command=self.dictar_meta
-        ).pack(side="left", padx=5)
-
-        ttk.Button(
-            marco_voz,
-            text="🔊 Escuchar resultado",
-            command=self.leer_resultado
-        ).pack(side="left", padx=5)
-
-        marco_voz.pack(
-            before=self.txt_voz.master.winfo_children()[0],
-            fill="x",
-            padx=5,
-            pady=5
-        )
-
-        # Botones generales
         pie = ttk.Frame(self, padding=10)
         pie.pack(fill="x")
 
         ttk.Button(
             pie,
-            text="Analizar árbol semántico",
+            text="Analizar árboles",
             command=self.analizar
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         ttk.Button(
             pie,
-            text="Encadenamiento adelante",
+            text="Ejecutar hacia adelante",
             command=self.ejecutar_adelante
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=3)
 
         self.bind(
             "<Control-Return>",
-            lambda evento: self.analizar()
+            lambda e: self.analizar()
         )
-
-        self.cargar_ejemplo()
 
     def crear_pestana(self, titulo):
 
@@ -219,7 +155,55 @@ class Aplicacion(tk.Tk):
         texto.pack(side="left", fill="both", expand=True)
         barra.pack(side="right", fill="y")
 
-        return texto
+        return marco, texto
+
+    def crear_controles_atras(self):
+
+        controles = ttk.Frame(self.tab_atras)
+        controles.pack(fill="x", pady=(0, 8))
+
+        ttk.Label(
+            controles,
+            text="Meta que deseas demostrar:"
+        ).pack(side="left", padx=5)
+
+        self.meta = tk.StringVar()
+
+        self.campo_meta = ttk.Entry(
+            controles,
+            textvariable=self.meta,
+            width=35
+        )
+        self.campo_meta.pack(side="left", padx=5)
+
+        ttk.Button(
+            controles,
+            text="Demostrar meta",
+            command=self.ejecutar_atras
+        ).pack(side="left", padx=5)
+
+    def crear_controles_voz(self):
+
+        controles = ttk.Frame(self.tab_voz)
+        controles.pack(fill="x", pady=(0, 8))
+
+        ttk.Button(
+            controles,
+            text="🎤 Dictar reglas y hechos",
+            command=self.dictar_reglas
+        ).pack(side="left", padx=4)
+
+        ttk.Button(
+            controles,
+            text="🎤 Dictar meta",
+            command=self.dictar_meta
+        ).pack(side="left", padx=4)
+
+        ttk.Button(
+            controles,
+            text="🔊 Escuchar resultado",
+            command=self.leer_resultado
+        ).pack(side="left", padx=4)
 
     def escribir(self, widget, contenido):
 
@@ -240,22 +224,19 @@ class Aplicacion(tk.Tk):
 
     def cargar_ejemplo(self):
 
-        ejemplo = [
-            "Si es de día, entonces voy a trabajar",
-            "Si llueve, entonces no voy a trabajar",
-            "Es de día"
-        ]
-
         self.entrada.delete("1.0", "end")
         self.entrada.insert(
             "1.0",
-            "\n".join(ejemplo)
+            "\n".join(EJEMPLO)
         )
+
+        self.estado.configure(text="Ejemplo cargado")
 
     def limpiar(self):
 
         self.entrada.delete("1.0", "end")
         self.meta.set("")
+        self.ultimo_resultado = ""
 
         for widget in (
             self.txt_atom,
@@ -267,11 +248,15 @@ class Aplicacion(tk.Tk):
         ):
             self.escribir(widget, "")
 
-        self.estado.configure(text="Limpiado")
+        self.estado.configure(text="Sistema limpio")
 
-    # ---------------------------------------
-    # ANALISIS ORIGINAL
-    # ---------------------------------------
+    def actualizar_resultado(self, contenido):
+        self.ultimo_resultado = contenido
+        self.escribir(self.txt_resultado, contenido)
+
+    # --------------------------------
+    # ARBOLES SEMANTICOS
+    # --------------------------------
 
     def analizar(self):
 
@@ -280,53 +265,55 @@ class Aplicacion(tk.Tk):
         if not lineas:
             messagebox.showwarning(
                 "Aviso",
-                "Escribe al menos una regla o hecho."
+                "Escribe reglas y hechos."
             )
             return
 
-        resultado = resolver(lineas)
+        try:
+            r = resolver(lineas)
 
-        atomos = "\n".join(
-            f"{letra} = {frase}"
-            for letra, frase in resultado["atomos"]
-        )
+            atomos = "TABLA DE ÁTOMOS\n\n"
 
-        reglas = "\n".join(
-            f"{etiqueta}: {original}\n  Fórmula: {formula}"
-            for etiqueta, original, formula
-            in resultado["reglas"]
-        )
+            for letra, frase in r["atomos"]:
+                atomos += f"{letra} = {frase}\n"
 
-        self.escribir(
-            self.txt_atom,
-            "TABLA DE ÁTOMOS\n\n" + atomos
-            + "\n\nREGLAS Y FÓRMULAS\n\n" + reglas
-        )
+            atomos += "\nREGLAS Y FÓRMULAS\n\n"
 
-        arbol = "\n".join(
-            linea for linea, etiqueta
-            in resultado["arbol"]
-        )
+            for etiqueta, original, formula in r["reglas"]:
+                atomos += (
+                    f"{etiqueta}: {original}\n"
+                    f"Fórmula: {formula}\n\n"
+                )
 
-        self.escribir(self.txt_arbol, arbol)
+            self.escribir(self.txt_atom, atomos)
 
-        salida = "\n".join(
-            resultado["errores"] +
-            [linea for linea, etiqueta
-             in resultado["resultado"]]
-        )
+            arbol = "\n".join(
+                linea
+                for linea, etiqueta in r["arbol"]
+            )
 
-        self.escribir(self.txt_resultado, salida)
+            self.escribir(self.txt_arbol, arbol)
 
-        self.estado.configure(
-            text="Análisis semántico completado"
-        )
+            salida = "\n".join(
+                ["ERROR: " + e for e in r["errores"]]
+                +
+                [linea for linea, etiqueta in r["resultado"]]
+            )
 
-        self.pestanas.select(1)
+            self.actualizar_resultado(salida)
 
-    # ---------------------------------------
-    # ENCADENAMIENTO HACIA ADELANTE
-    # ---------------------------------------
+            self.estado.configure(
+                text="Árbol semántico generado"
+            )
+
+            self.pestanas.select(self.tab_arbol)
+
+        except Exception as e:
+            messagebox.showerror("Error", str(e))
+
+    # --------------------------------
+    # HACIA ADELANTE
+    # --------------------------------
 
     def ejecutar_adelante(self):
 
@@ -335,24 +322,25 @@ class Aplicacion(tk.Tk):
         if not lineas:
             messagebox.showwarning(
                 "Aviso",
-                "Primero introduce reglas y hechos."
+                "Introduce reglas y hechos."
             )
             return
 
         try:
             r = encadenamiento_adelante(lineas)
 
-            salida = "ENCADENAMIENTO HACIA ADELANTE\n\n"
+            salida = "ENCADENAMIENTO HACIA ADELANTE\n"
+            salida += "=" * 42 + "\n\n"
 
-            salida += "REGLAS DISPARADAS:\n"
+            salida += "ORDEN DE REGLAS DISPARADAS:\n\n"
 
-            if not r["historial"]:
-                salida += "No se disparó ninguna regla.\n"
+            if r["historial"]:
+                for i, paso in enumerate(r["historial"], 1):
+                    salida += f"{i}. {paso}\n"
+            else:
+                salida += "No se dispararon reglas.\n"
 
-            for paso in r["historial"]:
-                salida += "\n" + paso["mensaje"] + "\n"
-
-            salida += "\nESTADO DE LOS ÁTOMOS:\n"
+            salida += "\nESTADO DE LOS ÁTOMOS:\n\n"
 
             for dato in r["resultados"]:
                 salida += (
@@ -362,8 +350,8 @@ class Aplicacion(tk.Tk):
 
             if r["contradicciones"]:
                 salida += (
-                    "\nADVERTENCIA: se detectaron "
-                    "hechos contradictorios.\n"
+                    "\nADVERTENCIA: existen hechos "
+                    "contradictorios.\n"
                 )
 
             if r["errores"]:
@@ -371,27 +359,20 @@ class Aplicacion(tk.Tk):
                 salida += "\n".join(r["errores"])
 
             self.escribir(self.txt_adelante, salida)
-
-            self.escribir(
-                self.txt_resultado,
-                salida
-            )
+            self.actualizar_resultado(salida)
 
             self.estado.configure(
-                text="Encadenamiento hacia adelante completado"
+                text="Encadenamiento hacia adelante terminado"
             )
 
-            self.pestanas.select(2)
+            self.pestanas.select(self.tab_adelante)
 
         except Exception as e:
-            messagebox.showerror(
-                "Error",
-                str(e)
-            )
+            messagebox.showerror("Error", str(e))
 
-    # ---------------------------------------
-    # ENCADENAMIENTO HACIA ATRAS
-    # ---------------------------------------
+    # --------------------------------
+    # HACIA ATRAS
+    # --------------------------------
 
     def ejecutar_atras(self):
 
@@ -401,94 +382,98 @@ class Aplicacion(tk.Tk):
         if not lineas or not meta:
             messagebox.showwarning(
                 "Aviso",
-                "Introduce reglas, hechos y una meta."
+                "Introduce una base de conocimiento y una meta."
             )
             return
 
         try:
-            r = encadenamiento_atras(
-                lineas,
-                meta
-            )
+            r = encadenamiento_atras(lineas, meta)
 
-            salida = "ENCADENAMIENTO HACIA ATRÁS\n\n"
-
+            salida = "ENCADENAMIENTO HACIA ATRÁS\n"
+            salida += "=" * 42 + "\n\n"
             salida += "META: " + meta + "\n\n"
 
+            salida += "CADENA DE DEMOSTRACIÓN:\n\n"
             salida += "\n".join(r["cadena"])
 
             salida += "\n\nRESULTADO FINAL:\n"
 
             if r["demostrada"]:
-                salida += "META DEMOSTRADA."
+                salida += "✓ META DEMOSTRADA."
             else:
-                salida += (
-                    "META NO DEMOSTRADA "
-                    "(no se encontró una prueba)."
-                )
+                salida += "✕ META NO DEMOSTRADA."
 
             if r["errores"]:
                 salida += "\n\nADVERTENCIAS:\n"
                 salida += "\n".join(r["errores"])
 
             self.escribir(self.txt_atras, salida)
-            self.escribir(self.txt_resultado, salida)
+            self.actualizar_resultado(salida)
 
             self.estado.configure(
-                text="Encadenamiento hacia atrás completado"
+                text="Encadenamiento hacia atrás terminado"
             )
 
-            self.pestanas.select(3)
+            self.pestanas.select(self.tab_atras)
 
         except Exception as e:
-            messagebox.showerror(
-                "Error",
-                str(e)
-            )
+            messagebox.showerror("Error", str(e))
 
-    # ---------------------------------------
-    # INTERFAZ DE VOZ
-    # ---------------------------------------
+    # --------------------------------
+    # RECONOCIMIENTO DE VOZ
+    # --------------------------------
 
-    def dictar_reglas(self):
+    def iniciar_escucha(self, tipo):
 
-        self.estado.configure(
-            text="Escuchando reglas..."
-        )
+        self.estado.configure(text="Escuchando...")
 
         def proceso():
+
             try:
                 resultado = self.voz.escuchar()
 
                 def actualizar():
-                    self.entrada.insert(
-                        "end",
-                        resultado + "\n"
-                    )
 
-                    self.escribir(
-                        self.txt_voz,
-                        "Texto reconocido:\n\n" + resultado
-                    )
+                    if tipo == "reglas":
+                        self.entrada.insert(
+                            "end",
+                            resultado + "\n"
+                        )
 
+                        mensaje = (
+                            "REGLA O HECHO RECONOCIDO:\n\n"
+                            + resultado
+                        )
+
+                    else:
+                        self.meta.set(resultado)
+
+                        mensaje = (
+                            "META RECONOCIDA:\n\n"
+                            + resultado
+                        )
+
+                    self.escribir(self.txt_voz, mensaje)
                     self.estado.configure(
-                        text="Voz reconocida correctamente"
+                        text="Reconocimiento completado"
                     )
 
                 self.after(0, actualizar)
 
             except Exception as e:
+
+                self.after(
+                    0,
+                    lambda: messagebox.showerror(
+                        "Error de reconocimiento",
+                        str(e)
+                    )
+                )
+
                 self.after(
                     0,
                     lambda: self.estado.configure(
-                        text="Error de reconocimiento"
-                    )
-                )
-
-                self.after(
-                    0,
-                    lambda: messagebox.showerror(
-                        "Error de voz", str(e)
+                        text="Error de voz"
                     )
                 )
 
@@ -496,62 +481,32 @@ class Aplicacion(tk.Tk):
             target=proceso,
             daemon=True
         ).start()
+
+    def dictar_reglas(self):
+        self.iniciar_escucha("reglas")
 
     def dictar_meta(self):
+        self.iniciar_escucha("meta")
 
-        self.estado.configure(
-            text="Escuchando meta..."
-        )
-
-        def proceso():
-            try:
-                resultado = self.voz.escuchar()
-
-                def actualizar():
-                    self.meta.set(resultado)
-
-                    self.escribir(
-                        self.txt_voz,
-                        "Meta reconocida:\n\n" + resultado
-                    )
-
-                    self.estado.configure(
-                        text="Meta reconocida"
-                    )
-
-                self.after(0, actualizar)
-
-            except Exception as e:
-                self.after(
-                    0,
-                    lambda: messagebox.showerror(
-                        "Error de voz", str(e)
-                    )
-                )
-
-        threading.Thread(
-            target=proceso,
-            daemon=True
-        ).start()
+    # --------------------------------
+    # RESPUESTA HABLADA
+    # --------------------------------
 
     def leer_resultado(self):
 
-        contenido = self.txt_resultado.get(
-            "1.0", "end"
-        ).strip()
-
-        if not contenido:
+        if not self.ultimo_resultado:
             messagebox.showwarning(
                 "Aviso",
-                "Primero genera un resultado."
+                "Primero ejecuta un análisis."
             )
             return
 
-        self.voz.hablar(contenido)
+        self.voz.hablar(self.ultimo_resultado)
 
         self.escribir(
             self.txt_voz,
-            "Reproduciendo respuesta:\n\n" + contenido
+            "El sistema está leyendo el resultado:\n\n"
+            + self.ultimo_resultado
         )
 
 

@@ -1,59 +1,44 @@
-
-from motor_original import Atomos, analizar_regla, texto
-
-
-def es_literal(f):
-    return (
-        f[0] == "atom"
-        or (f[0] == "not" and f[1][0] == "atom")
-    )
+from motor import Atomos, analizar_regla, texto, es_literal
 
 
-def clave_literal(f):
-    if f[0] == "atom":
-        return f[1], True
-
-    if f[0] == "not" and f[1][0] == "atom":
-        return f[1][1], False
-
-    raise ValueError("Se esperaba un átomo o su negación.")
-
-
-def separar_conjuncion(f):
-    """Descompone una conjunción en sus componentes."""
+def separar_y(f):
     if f[0] == "and":
-        return separar_conjuncion(f[1]) + separar_conjuncion(f[2])
-
+        return separar_y(f[1]) + separar_y(f[2])
     return [f]
 
 
-def condicion_cumplida(f, hechos):
-    """Comprueba si una condición está demostrada."""
-    if f[0] == "and":
-        return (
-            condicion_cumplida(f[1], hechos)
-            and condicion_cumplida(f[2], hechos)
-        )
+def literal(f):
+    if f[0] == "atom":
+        return (f[1], True)
 
-    if f[0] == "or":
-        return (
-            condicion_cumplida(f[1], hechos)
-            or condicion_cumplida(f[2], hechos)
-        )
+    if f[0] == "not" and f[1][0] == "atom":
+        return (f[1][1], False)
 
-    if f[0] == "not":
-        if f[1][0] == "atom":
-            return (f[1][1], False) in hechos
-        return not condicion_cumplida(f[1], hechos)
+    raise ValueError("Se esperaba un literal.")
+
+
+def evaluar(f, hechos):
+    """Evalúa condiciones usando hechos conocidos."""
 
     if f[0] == "atom":
-        return (f[1], True) in hechos
+        return literal(f) in hechos
+
+    if f[0] == "not":
+        if es_literal(f):
+            return literal(f) in hechos
+
+        return not evaluar(f[1], hechos)
+
+    if f[0] == "and":
+        return evaluar(f[1], hechos) and evaluar(f[2], hechos)
+
+    if f[0] == "or":
+        return evaluar(f[1], hechos) or evaluar(f[2], hechos)
 
     return False
 
 
 def preparar_base(lineas):
-    """Convierte las entradas en hechos y reglas."""
     at = Atomos()
     hechos = set()
     reglas = []
@@ -61,35 +46,31 @@ def preparar_base(lineas):
 
     for numero, linea in enumerate(lineas, 1):
         try:
-            formula = analizar_regla(linea, at)
+            f = analizar_regla(linea, at)
 
-            if formula[0] == "imp":
-                antecedente = formula[1]
-                consecuente = formula[2]
-
-                if not es_literal(consecuente):
+            if f[0] == "imp":
+                if not es_literal(f[2]):
                     raise ValueError(
-                        "La conclusión de una regla debe ser un átomo "
-                        "o su negación."
+                        "La conclusión debe ser un átomo "
+                        "o una negación."
                     )
 
                 reglas.append({
                     "nombre": f"R{len(reglas) + 1}",
-                    "texto": linea,
-                    "antecedente": antecedente,
-                    "consecuente": consecuente
+                    "original": linea,
+                    "antecedente": f[1],
+                    "consecuente": f[2]
                 })
 
             else:
-                componentes = separar_conjuncion(formula)
-
-                for componente in componentes:
+                for componente in separar_y(f):
                     if not es_literal(componente):
                         raise ValueError(
-                            "Los hechos deben ser átomos o negaciones."
+                            "Los hechos deben ser literales "
+                            "o conjunciones de literales."
                         )
 
-                    hechos.add(clave_literal(componente))
+                    hechos.add(literal(componente))
 
         except (ValueError, IndexError, TypeError) as e:
             errores.append(f"Línea {numero}: {e}")
@@ -101,37 +82,32 @@ def encadenamiento_adelante(lineas):
     at, hechos, reglas, errores = preparar_base(lineas)
 
     historial = []
-    cambios = True
     limite = 1000
-    iteraciones = 0
 
-    while cambios and iteraciones < limite:
+    for _ in range(limite):
         cambios = False
-        iteraciones += 1
 
         for regla in reglas:
-            if condicion_cumplida(regla["antecedente"], hechos):
-                nuevo = clave_literal(regla["consecuente"])
+            if evaluar(regla["antecedente"], hechos):
+                nuevo = literal(regla["consecuente"])
 
                 if nuevo not in hechos:
                     hechos.add(nuevo)
                     cambios = True
 
-                    historial.append({
-                        "regla": regla["nombre"],
-                        "condicion": texto(regla["antecedente"], at),
-                        "conclusion": texto(regla["consecuente"], at),
-                        "mensaje": (
-                            f'{regla["nombre"]} se dispara porque '
-                            f'{texto(regla["antecedente"], at)} '
-                            f'→ {texto(regla["consecuente"], at)}'
-                        )
-                    })
+                    historial.append(
+                        f'{regla["nombre"]} se dispara porque '
+                        f'{texto(regla["antecedente"], at)} '
+                        f'→ {texto(regla["consecuente"], at)}'
+                    )
 
-    if iteraciones >= limite and cambios:
+        if not cambios:
+            break
+    else:
         errores.append("Se alcanzó el límite de iteraciones.")
 
     contradicciones = []
+
     for clave, valor in hechos:
         if (clave, not valor) in hechos:
             contradicciones.append(clave)
@@ -139,7 +115,9 @@ def encadenamiento_adelante(lineas):
     resultados = []
 
     for clave, (letra, frase) in at.tabla.items():
-        if (clave, True) in hechos:
+        if (clave, True) in hechos and (clave, False) in hechos:
+            estado = "CONTRADICTORIO"
+        elif (clave, True) in hechos:
             estado = "VERDADERO"
         elif (clave, False) in hechos:
             estado = "FALSO"
@@ -153,27 +131,27 @@ def encadenamiento_adelante(lineas):
         })
 
     return {
-        "hechos": hechos,
         "historial": historial,
         "resultados": resultados,
         "errores": errores,
         "contradicciones": contradicciones,
-        "atomos": at
+        "hechos": hechos
     }
 
 
 def encadenamiento_atras(lineas, meta):
     at, hechos, reglas, errores = preparar_base(lineas)
+    cadena = []
 
     try:
-        formula_meta = analizar_regla(meta, at)
+        objetivo = analizar_regla(meta, at)
 
-        if not es_literal(formula_meta):
+        if not es_literal(objetivo):
             raise ValueError(
                 "La meta debe ser un átomo o una negación."
             )
 
-        objetivo = clave_literal(formula_meta)
+        objetivo = literal(objetivo)
 
     except (ValueError, IndexError, TypeError) as e:
         return {
@@ -182,76 +160,89 @@ def encadenamiento_atras(lineas, meta):
             "errores": errores + [str(e)]
         }
 
-    cadena = []
-    visitados = set()
+    def demostrar(obj, nivel=0, visitados=None):
+        if visitados is None:
+            visitados = set()
 
-    def demostrar(obj, nivel=0):
-        indentacion = "    " * nivel
+        espacio = "    " * nivel
         clave, valor = obj
 
-        nombre = at.tabla[clave][1]
-        nombre = nombre if valor else "no " + nombre
+        frase = at.tabla[clave][1]
+        nombre = frase if valor else "no " + frase
 
-        cadena.append(
-            indentacion + "Meta: " + nombre
-        )
+        cadena.append(espacio + "META: " + nombre)
 
         if obj in hechos:
             cadena.append(
-                indentacion + "✓ Hecho encontrado: " + nombre
+                espacio + "✓ Hecho encontrado: " + nombre
             )
             return True
 
         if obj in visitados:
             cadena.append(
-                indentacion + "✕ Ciclo detectado."
+                espacio + "✕ Ciclo detectado."
             )
             return False
 
-        visitados.add(obj)
+        visitados = visitados | {obj}
 
         for regla in reglas:
-            if clave_literal(regla["consecuente"]) != obj:
+            if literal(regla["consecuente"]) != obj:
                 continue
 
             cadena.append(
-                indentacion + f'Intentando {regla["nombre"]}: '
-                + regla["texto"]
+                espacio + "Intentando " + regla["nombre"]
+                + ": " + regla["original"]
             )
 
-            premisas = separar_conjuncion(
-                regla["antecedente"]
-            )
-
-            todas = True
-
-            for premisa in premisas:
-                if not es_literal(premisa):
-                    cadena.append(
-                        indentacion +
-                        "✕ Esta condición compuesta no puede "
-                        "demostrarse con el modo de metas."
-                    )
-                    todas = False
-                    break
-
-                if not demostrar(clave_literal(premisa), nivel + 1):
-                    todas = False
-                    break
-
-            if todas:
+            if demostrar_formula(
+                regla["antecedente"],
+                nivel + 1,
+                visitados
+            ):
                 cadena.append(
-                    indentacion +
-                    f'✓ {regla["nombre"]} permite demostrar {nombre}.'
+                    espacio + "✓ " + regla["nombre"]
+                    + " demuestra " + nombre
                 )
-                visitados.remove(obj)
                 return True
 
-        visitados.remove(obj)
+        cadena.append(
+            espacio + "✕ No se pudo demostrar: " + nombre
+        )
+
+        return False
+
+    def demostrar_formula(f, nivel, visitados):
+        espacio = "    " * nivel
+
+        if f[0] == "and":
+            cadena.append(espacio + "Comprobar ambas submetas:")
+
+            izquierda = demostrar_formula(
+                f[1], nivel + 1, visitados
+            )
+
+            derecha = demostrar_formula(
+                f[2], nivel + 1, visitados
+            )
+
+            return izquierda and derecha
+
+        if f[0] == "or":
+            cadena.append(espacio + "Comprobar al menos una submeta:")
+
+            if demostrar_formula(f[1], nivel + 1, visitados):
+                return True
+
+            return demostrar_formula(
+                f[2], nivel + 1, visitados
+            )
+
+        if es_literal(f):
+            return demostrar(literal(f), nivel, visitados)
 
         cadena.append(
-            indentacion + "✕ No se encontró una justificación para "
-            + nombre
+            espacio + "✕ Condición no admitida."
         )
         return False
 
@@ -262,3 +253,4 @@ def encadenamiento_atras(lineas, meta):
         "cadena": cadena,
         "errores": errores
     }
+

@@ -1,4 +1,3 @@
-
 import speech_recognition as sr
 import pyttsx3
 import threading
@@ -8,80 +7,71 @@ class SistemaVoz:
 
     def __init__(self):
         self.reconocedor = sr.Recognizer()
+        self.motor = pyttsx3.init()
 
-        self.motor_voz = pyttsx3.init()
-        self.motor_voz.setProperty("rate", 165)
-        self.motor_voz.setProperty("volume", 1.0)
+        self.motor.setProperty("rate", 160)
+        self.motor.setProperty("volume", 1.0)
 
         self.configurar_voz()
 
     def configurar_voz(self):
-        """Busca una voz en español si está instalada."""
         try:
-            voces = self.motor_voz.getProperty("voices")
+            for voz in self.motor.getProperty("voices"):
+                nombre = (voz.name + " " + voz.id).lower()
 
-            for voz in voces:
-                descripcion = (
-                    voz.name + " " + voz.id
-                ).lower()
-
-                if "spanish" in descripcion or "español" in descripcion:
-                    self.motor_voz.setProperty("voice", voz.id)
+                if "spanish" in nombre or "español" in nombre:
+                    self.motor.setProperty("voice", voz.id)
                     break
-
         except Exception:
             pass
 
     def escuchar(self):
-        """Escucha por el micrófono y devuelve el texto."""
         try:
             with sr.Microphone() as fuente:
                 self.reconocedor.adjust_for_ambient_noise(
-                    fuente, duration=0.7
+                    fuente, duration=0.6
                 )
 
                 audio = self.reconocedor.listen(
                     fuente,
-                    timeout=6,
-                    phrase_time_limit=12
+                    timeout=7,
+                    phrase_time_limit=15
                 )
 
-            texto = self.reconocedor.recognize_google(
+            return self.reconocedor.recognize_google(
                 audio,
                 language="es-MX"
             )
 
-            return texto
-
         except sr.WaitTimeoutError:
-            raise RuntimeError("No se detectó voz a tiempo.")
+            raise RuntimeError("No se detectó voz.")
 
         except sr.UnknownValueError:
             raise RuntimeError("No se pudo entender el audio.")
 
         except sr.RequestError:
             raise RuntimeError(
-                "No se pudo conectar con el servicio de reconocimiento. "
-                "Revisa tu conexión a internet."
+                "Error de conexión con el reconocimiento de voz."
             )
 
         except OSError:
             raise RuntimeError(
                 "No se pudo acceder al micrófono. "
-                "Revisa los permisos y la conexión del dispositivo."
+                "Comprueba sus permisos."
             )
 
     def hablar(self, mensaje):
-        """Lee un mensaje en voz alta."""
         def reproducir():
             try:
-                self.motor_voz.say(str(mensaje))
-                self.motor_voz.runAndWait()
+                motor = pyttsx3.init()
+                motor.setProperty("rate", 160)
+                motor.say(str(mensaje))
+                motor.runAndWait()
+                motor.stop()
             except Exception:
                 pass
 
-        hilo = threading.Thread(
+        threading.Thread(
             target=reproducir,
             daemon=True
-        )
-        hilo.start()
+        ).start()

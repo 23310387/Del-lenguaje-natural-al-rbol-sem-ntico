@@ -1,256 +1,453 @@
-from motor import Atomos, analizar_regla, texto, es_literal
+import re
+import unicodedata
+
+LETRAS = "pqrstuvwxyzabcdefghijklmno"
+
+EJEMPLO = [
+    "Si es de día, entonces voy a trabajar",
+    "Si llueve, entonces no voy a trabajar",
+    "Es de día",
+]
+
+MAX_NODOS = 500
+SIMBOLO = {"and": "∧", "or": "∨", "imp": "→", "iff": "↔"}
 
 
-def separar_y(f):
-    if f[0] == "and":
-        return separar_y(f[1]) + separar_y(f[2])
-    return [f]
+class Atomos:
+    def __init__(self):
+        self.tabla = {}
+
+    @staticmethod
+    def clave(texto):
+        s = unicodedata.normalize("NFD", texto)
+        s = "".join(
+            c for c in s
+            if unicodedata.category(c) != "Mn"
+        )
+        s = re.sub(r"[.,;:¿?¡!]", "", s)
+        return re.sub(r"\s+", " ", s).strip()
+
+    def obtener(self, texto):
+        k = self.clave(texto)
+
+        if not k:
+            raise ValueError("Hay una parte vacía en la regla.")
+
+        if k not in self.tabla:
+            n = len(self.tabla)
+            letra = (
+                LETRAS[n]
+                if n < len(LETRAS)
+                else "p%d" % (n - len(LETRAS) + 1)
+            )
+            self.tabla[k] = (letra, limpiar(texto))
+
+        return ("atom", k)
 
 
-def literal(f):
+def limpiar(s):
+    return re.sub(r"[.;!]+$", "", s.strip()).strip()
+
+
+def p_no(s, at):
+    s = s.strip()
+
+    m = (
+        re.match(
+            r"^no\s+es\s+cierto\s+que\s+(.+)$",
+            s
+        )
+        or re.match(r"^no\s+(.+)$", s)
+    )
+
+    return (
+        ("not", p_no(m.group(1), at))
+        if m else at.obtener(s)
+    )
+
+
+def plegar(partes, op, f):
+    formulas = [f(p) for p in partes]
+
+    if not formulas:
+        raise ValueError("Expresión vacía.")
+
+    r = formulas[0]
+
+    for x in formulas[1:]:
+        r = (op, r, x)
+
+    return r
+
+
+def p_y(s, at):
+    return plegar(
+        re.split(r"\s+y\s+", s),
+        "and",
+        lambda p: p_no(p, at)
+    )
+
+
+def p_o(s, at):
+    return plegar(
+        re.split(r"\s+o\s+", s),
+        "or",
+        lambda p: p_y(p, at)
+    )
+
+
+def analizar_regla(s, at):
+    s = limpiar(s.lower())
+
+    m = re.match(
+        r"^(.+?),?\s+s[ií]\s+y\s+s[oó]lo\s+s[ií],?\s+(.+)$",
+        s
+    )
+
+    if m:
+        return (
+            "iff",
+            analizar_regla(m.group(1), at),
+            analizar_regla(m.group(2), at)
+        )
+
+    m = (
+        re.match(
+            r"^s[ií]\s+(.+?),?\s+entonces,?\s+(.+)$",
+            s
+        )
+        or re.match(
+            r"^s[ií]\s+(.+?),\s+(.+)$",
+            s
+        )
+    )
+
+    if m:
+        return (
+            "imp",
+            analizar_regla(m.group(1), at),
+            analizar_regla(m.group(2), at)
+        )
+
+    return p_o(s, at)
+
+
+def texto(f, at, envolver=False):
     if f[0] == "atom":
-        return (f[1], True)
-
-    if f[0] == "not" and f[1][0] == "atom":
-        return (f[1][1], False)
-
-    raise ValueError("Se esperaba un literal.")
-
-
-def evaluar(f, hechos):
-    """Evalúa condiciones usando hechos conocidos."""
-
-    if f[0] == "atom":
-        return literal(f) in hechos
+        return at.tabla[f[1]][0]
 
     if f[0] == "not":
-        if es_literal(f):
-            return literal(f) in hechos
+        return "¬" + texto(f[1], at, True)
 
-        return not evaluar(f[1], hechos)
+    s = "%s %s %s" % (
+        texto(f[1], at, True),
+        SIMBOLO[f[0]],
+        texto(f[2], at, True)
+    )
 
-    if f[0] == "and":
-        return evaluar(f[1], hechos) and evaluar(f[2], hechos)
-
-    if f[0] == "or":
-        return evaluar(f[1], hechos) or evaluar(f[2], hechos)
-
-    return False
+    return "(" + s + ")" if envolver else s
 
 
-def preparar_base(lineas):
-    at = Atomos()
-    hechos = set()
-    reglas = []
-    errores = []
+def es_literal(f):
+    return (
+        f[0] == "atom"
+        or (
+            f[0] == "not"
+            and f[1][0] == "atom"
+        )
+    )
 
-    for numero, linea in enumerate(lineas, 1):
-        try:
-            f = analizar_regla(linea, at)
 
-            if f[0] == "imp":
-                if not es_literal(f[2]):
-                    raise ValueError(
-                        "La conclusión debe ser un átomo "
-                        "o una negación."
-                    )
+def neg(f):
+    return ("not", f)
 
-                reglas.append({
-                    "nombre": f"R{len(reglas) + 1}",
-                    "original": linea,
-                    "antecedente": f[1],
-                    "consecuente": f[2]
-                })
+
+def expandir(f):
+    t = f[0]
+
+    if t == "and":
+        return "a", [f[1], f[2]]
+
+    if t == "or":
+        return "b", [[f[1]], [f[2]]]
+
+    if t == "imp":
+        return "b", [
+            [neg(f[1])],
+            [f[2]]
+        ]
+
+    if t == "iff":
+        return "b", [
+            [f[1], f[2]],
+            [neg(f[1]), neg(f[2])]
+        ]
+
+    g = f[1]
+
+    if g[0] == "not":
+        return "a", [g[1]]
+
+    if g[0] == "or":
+        return "a", [
+            neg(g[1]),
+            neg(g[2])
+        ]
+
+    if g[0] == "imp":
+        return "a", [
+            g[1],
+            neg(g[2])
+        ]
+
+    if g[0] == "and":
+        return "b", [
+            [neg(g[1])],
+            [neg(g[2])]
+        ]
+
+    return "b", [
+        [g[1], neg(g[2])],
+        [neg(g[1]), g[2]]
+    ]
+
+
+class Nodo:
+    def __init__(self, f, etiqueta=""):
+        self.f = f
+        self.etiqueta = etiqueta
+        self.hijos = []
+        self.aplicada = False
+        self.cerrada = False
+
+
+class Arbol:
+    def __init__(self):
+        self.nodos = 0
+        self.cerradas = 0
+        self.modelos = []
+
+    def nuevo(self, f, etiqueta=""):
+        self.nodos += 1
+
+        if self.nodos > MAX_NODOS:
+            raise ValueError(
+                "El árbol es demasiado grande para mostrarlo."
+            )
+
+        return Nodo(f, etiqueta)
+
+    def construir(self, hoja, camino, hechas):
+        while True:
+            pos = {
+                n.f[1]
+                for n in camino
+                if n.f[0] == "atom"
+            }
+
+            ng = {
+                n.f[1][1]
+                for n in camino
+                if n.f[0] == "not"
+                and n.f[1][0] == "atom"
+            }
+
+            if pos & ng:
+                hoja.cerrada = True
+                self.cerradas += 1
+                return
+
+            elegido, exp = None, None
+
+            for n in camino:
+                if n in hechas or es_literal(n.f):
+                    continue
+
+                x = expandir(n.f)
+
+                if x[0] == "a":
+                    elegido, exp = n, x
+                    break
+
+                if elegido is None:
+                    elegido, exp = n, x
+
+            if elegido is None:
+                self.modelos.append((pos, ng))
+                return
+
+            hechas.add(elegido)
+            elegido.aplicada = True
+
+            if exp[0] == "a":
+                for g in exp[1]:
+                    nn = self.nuevo(g)
+                    hoja.hijos.append(nn)
+                    hoja = nn
+                    camino = camino + [nn]
 
             else:
-                for componente in separar_y(f):
-                    if not es_literal(componente):
-                        raise ValueError(
-                            "Los hechos deben ser literales "
-                            "o conjunciones de literales."
-                        )
+                for rama in exp[1]:
+                    primero = ultimo = None
+                    c2 = list(camino)
+                    h2 = set(hechas)
 
-                    hechos.add(literal(componente))
+                    for g in rama:
+                        nn = self.nuevo(g)
 
-        except (ValueError, IndexError, TypeError) as e:
-            errores.append(f"Línea {numero}: {e}")
+                        if primero is None:
+                            primero = nn
+                            hoja.hijos.append(nn)
+                        else:
+                            ultimo.hijos.append(nn)
 
-    return at, hechos, reglas, errores
+                        ultimo = nn
+                        c2.append(nn)
+
+                    self.construir(ultimo, c2, h2)
+
+                return
 
 
-def encadenamiento_adelante(lineas):
-    at, hechos, reglas, errores = preparar_base(lineas)
+def mostrar(n, at, out, ind="", rama=""):
+    et = n.etiqueta + ": " if n.etiqueta else ""
 
-    historial = []
-    limite = 1000
+    out.append((
+        rama + et + texto(n.f, at)
+        + (" ✓" if n.aplicada else ""),
+        "nodo"
+    ))
 
-    for _ in range(limite):
-        cambios = False
-
-        for regla in reglas:
-            if evaluar(regla["antecedente"], hechos):
-                nuevo = literal(regla["consecuente"])
-
-                if nuevo not in hechos:
-                    hechos.add(nuevo)
-                    cambios = True
-
-                    historial.append(
-                        f'{regla["nombre"]} se dispara porque '
-                        f'{texto(regla["antecedente"], at)} '
-                        f'→ {texto(regla["consecuente"], at)}'
-                    )
-
-        if not cambios:
-            break
-    else:
-        errores.append("Se alcanzó el límite de iteraciones.")
-
-    contradicciones = []
-
-    for clave, valor in hechos:
-        if (clave, not valor) in hechos:
-            contradicciones.append(clave)
-
-    resultados = []
-
-    for clave, (letra, frase) in at.tabla.items():
-        if (clave, True) in hechos and (clave, False) in hechos:
-            estado = "CONTRADICTORIO"
-        elif (clave, True) in hechos:
-            estado = "VERDADERO"
-        elif (clave, False) in hechos:
-            estado = "FALSO"
+    if not n.hijos:
+        if n.cerrada:
+            out.append((ind + "✕ rama cerrada", "cerrada"))
         else:
-            estado = "DESCONOCIDO"
+            out.append((ind + "● rama abierta", "abierta"))
 
-        resultados.append({
-            "letra": letra,
-            "frase": frase,
-            "estado": estado
-        })
+    elif len(n.hijos) == 1:
+        mostrar(n.hijos[0], at, out, ind, ind)
 
-    return {
-        "historial": historial,
-        "resultados": resultados,
-        "errores": errores,
-        "contradicciones": contradicciones,
-        "hechos": hechos
+    else:
+        for i, k in enumerate(n.hijos):
+            ultimo = i == len(n.hijos) - 1
+
+            mostrar(
+                k,
+                at,
+                out,
+                ind + ("    " if ultimo else "│   "),
+                ind + ("└── " if ultimo else "├── ")
+            )
+
+
+def resolver(lineas):
+    r = {
+        "errores": [],
+        "atomos": [],
+        "reglas": [],
+        "arbol": [],
+        "resultado": []
     }
 
+    at = Atomos()
+    reglas = []
 
-def encadenamiento_atras(lineas, meta):
-    at, hechos, reglas, errores = preparar_base(lineas)
-    cadena = []
+    for i, s in enumerate(lineas, 1):
+        try:
+            reglas.append((
+                "R%d" % (len(reglas) + 1),
+                s,
+                analizar_regla(s, at)
+            ))
+
+        except ValueError as e:
+            r["errores"].append(
+                "Línea %d: %s" % (i, e)
+            )
+
+    if not reglas:
+        r["errores"].append(
+            "Escribe al menos una regla o un hecho."
+        )
+        return r
+
+    r["atomos"] = list(at.tabla.values())
+
+    r["reglas"] = [
+        (etq, src, texto(f, at))
+        for etq, src, f in reglas
+    ]
+
+    arbol = Arbol()
 
     try:
-        objetivo = analizar_regla(meta, at)
+        nodos = [
+            arbol.nuevo(f, etq)
+            for etq, _, f in reglas
+        ]
 
-        if not es_literal(objetivo):
-            raise ValueError(
-                "La meta debe ser un átomo o una negación."
-            )
+        for a, b in zip(nodos, nodos[1:]):
+            a.hijos.append(b)
 
-        objetivo = literal(objetivo)
-
-    except (ValueError, IndexError, TypeError) as e:
-        return {
-            "demostrada": False,
-            "cadena": [],
-            "errores": errores + [str(e)]
-        }
-
-    def demostrar(obj, nivel=0, visitados=None):
-        if visitados is None:
-            visitados = set()
-
-        espacio = "    " * nivel
-        clave, valor = obj
-
-        frase = at.tabla[clave][1]
-        nombre = frase if valor else "no " + frase
-
-        cadena.append(espacio + "META: " + nombre)
-
-        if obj in hechos:
-            cadena.append(
-                espacio + "✓ Hecho encontrado: " + nombre
-            )
-            return True
-
-        if obj in visitados:
-            cadena.append(
-                espacio + "✕ Ciclo detectado."
-            )
-            return False
-
-        visitados = visitados | {obj}
-
-        for regla in reglas:
-            if literal(regla["consecuente"]) != obj:
-                continue
-
-            cadena.append(
-                espacio + "Intentando " + regla["nombre"]
-                + ": " + regla["original"]
-            )
-
-            if demostrar_formula(
-                regla["antecedente"],
-                nivel + 1,
-                visitados
-            ):
-                cadena.append(
-                    espacio + "✓ " + regla["nombre"]
-                    + " demuestra " + nombre
-                )
-                return True
-
-        cadena.append(
-            espacio + "✕ No se pudo demostrar: " + nombre
+        arbol.construir(
+            nodos[-1],
+            list(nodos),
+            set()
         )
 
-        return False
+    except ValueError as e:
+        r["errores"].append(str(e))
+        return r
 
-    def demostrar_formula(f, nivel, visitados):
-        espacio = "    " * nivel
+    mostrar(nodos[0], at, r["arbol"])
 
-        if f[0] == "and":
-            cadena.append(espacio + "Comprobar ambas submetas:")
+    res = r["resultado"]
 
-            izquierda = demostrar_formula(
-                f[1], nivel + 1, visitados
-            )
+    if not arbol.modelos:
+        res.append((
+            "La base de conocimiento es INCONSISTENTE.",
+            "mal"
+        ))
+        res.append((
+            "Ninguna asignación hace verdaderas todas las reglas.",
+            "mal"
+        ))
+        return r
 
-            derecha = demostrar_formula(
-                f[2], nivel + 1, visitados
-            )
+    res.append((
+        "La base es CONSISTENTE: %d rama(s) abierta(s) "
+        "y %d cerrada(s)."
+        % (len(arbol.modelos), arbol.cerradas),
+        "ok"
+    ))
 
-            return izquierda and derecha
+    for i, (pos, ng) in enumerate(arbol.modelos, 1):
+        asig, frases = [], []
 
-        if f[0] == "or":
-            cadena.append(espacio + "Comprobar al menos una submeta:")
+        for k, (letra, txt) in at.tabla.items():
+            if k in pos:
+                asig.append("%s = V" % letra)
+                frases.append(txt)
 
-            if demostrar_formula(f[1], nivel + 1, visitados):
-                return True
+            elif k in ng:
+                asig.append("%s = F" % letra)
+                frases.append("no " + txt)
 
-            return demostrar_formula(
-                f[2], nivel + 1, visitados
-            )
+            else:
+                asig.append("%s = libre" % letra)
 
-        if es_literal(f):
-            return demostrar(literal(f), nivel, visitados)
+        res.append(("", "normal"))
 
-        cadena.append(
-            espacio + "✕ Condición no admitida."
-        )
-        return False
+        res.append((
+            "Rama abierta %d: %s"
+            % (i, ", ".join(asig)),
+            "negrita"
+        ))
 
-    demostrada = demostrar(objetivo)
+        res.append((
+            "Todas las reglas se cumplen cuando: "
+            + "; ".join(frases) + ".",
+            "normal"
+        ))
 
-    return {
-        "demostrada": demostrada,
-        "cadena": cadena,
-        "errores": errores
-    }
-
+    return r

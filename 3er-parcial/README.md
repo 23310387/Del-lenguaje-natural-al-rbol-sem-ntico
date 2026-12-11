@@ -1,131 +1,64 @@
+MOTOR DE INFERENCIA CON VOZ
+Sistemas Expertos - Proyecto del 3er parcial
+Estefhany Betzabe Covarrubias Sánchez - Registro 23310387
 
-# Motor de inferencia - Tercer parcial
 
-## Descripción
+DESCRIPCIÓN
 
-Sistema de inferencia desarrollado en Python con interfaz
-gráfica Tkinter.
+Este proyecto extiende el motor de inferencia del 2do parcial. El motor lee reglas y hechos escritos en español, los convierte en fórmulas de lógica proposicional y razona con ellos. En el 3er parcial se agregaron el encadenamiento hacia adelante, el encadenamiento hacia atrás y la interfaz de voz. Todo el programa está en un solo archivo, motor_inferencia.py, dentro de la carpeta 3er-parcial.
 
-El proyecto utiliza lógica proposicional y árboles semánticos
-para analizar reglas y hechos escritos en español.
 
-Para el tercer parcial se agregaron:
+INSTALACIÓN
 
-- Encadenamiento hacia adelante.
-- Encadenamiento hacia atrás.
-- Reconocimiento de voz.
-- Respuesta mediante voz.
+Se necesita Python 3, micrófono y conexión a internet para el reconocimiento de voz.
 
-## Tecnologías
+1. Instalar las librerías:
+   pip install SpeechRecognition pyttsx3 PyAudio
+2. Ejecutar el programa:
+   python motor_inferencia.py
 
-- Python 3
-- Tkinter
-- SpeechRecognition
-- PyAudio
-- pyttsx3
 
-## Estructura
+CÓMO ESCRIBIR REGLAS Y HECHOS
 
-3er-parcial/
-│
-├── main.py
-├── motor.py
-├── motor_original.py
-├── encadenamiento.py
-├── voz.py
-├── requirements.txt
-└── README.md
-
-Nota: motor_original.py contiene el código del segundo
-parcial. El archivo motor.py es opcional en esta versión.
-
-## Instalación
-
-Se recomienda Python 3.11 en Windows 11.
-
-Abrir la terminal de Visual Studio Code.
-
-Crear un entorno virtual:
-
-python -m venv venv
-
-Activarlo:
-
-.\venv\Scripts\activate
-
-Actualizar pip:
-
-python -m pip install --upgrade pip
-
-Instalar dependencias:
-
-pip install -r requirements.txt
-
-## Ejecutar
-
-python main.py
-
-## Encadenamiento hacia adelante
-
-1. Escribir reglas y hechos, uno por línea.
-2. Seleccionar Encadenamiento adelante.
-3. El sistema evalúa las condiciones.
-4. Cuando se cumple una regla, agrega su conclusión
-   a la base de hechos.
-5. Muestra el orden de las reglas disparadas.
-6. Presenta los hechos verdaderos, falsos o desconocidos.
-
-Ejemplo:
+Se escribe una regla o un hecho por línea. Ejemplo:
 
 Si es de día, entonces voy a trabajar
 Si llueve, entonces no voy a trabajar
 Es de día
 
-Resultado esperado:
+Se puede usar "no", "y" y "o". El árbol semántico también admite "si y solo si". Para generarlo se pulsa "Analizar árboles" o Ctrl + Enter.
 
-Es de día: VERDADERO
-Voy a trabajar: VERDADERO
-Llueve: DESCONOCIDO
 
-## Encadenamiento hacia atrás
+ENCADENAMIENTO HACIA ADELANTE
 
-1. Introducir las reglas y hechos.
-2. Abrir la pestaña Hacia atrás.
-3. Escribir una meta.
-4. Presionar Demostrar meta.
-5. El sistema busca reglas que permitan demostrarla.
-6. Muestra las submetas y la justificación.
+Parte de los hechos conocidos y deduce todo lo que se puede concluir. Cuando se cumple la condición de una regla, la regla se dispara y su conclusión se guarda como un hecho nuevo. Se repite hasta que no haya nada nuevo.
 
-Ejemplo de meta:
+Cómo usarlo: escribir las reglas y hechos, y pulsar "Ejecutar hacia adelante". Se muestra el orden en que se disparan las reglas, por ejemplo:
 
-Voy a trabajar
+R1 se dispara porque p es V → q = V
 
-Resultado esperado:
+También se muestra el estado de cada átomo: verdadero, falso, desconocido o contradictorio.
 
-META DEMOSTRADA.
 
-## Interfaz de voz
+ENCADENAMIENTO HACIA ATRÁS
 
-El sistema incluye:
+Parte de una meta y busca cómo demostrarla. Si la meta ya es un hecho, queda demostrada. Si no, busca reglas que la concluyan y trata de demostrar sus condiciones como submetas.
 
-- Dictar reglas y hechos.
-- Dictar una meta.
-- Escuchar los resultados.
+Cómo usarlo: abrir la pestaña "Hacia atrás", escribir la meta (por ejemplo, ¿voy a trabajar?) y pulsar "Demostrar meta". Se muestra la cadena de reglas y submetas que la justifican.
 
-El reconocimiento de voz utiliza Google Speech
-Recognition y requiere conexión a internet.
 
-La síntesis de voz utiliza pyttsx3 y funciona
-localmente.
+INTERFAZ DE VOZ
 
-Se requiere un micrófono habilitado en Windows.
+En la pestaña "Interfaz de voz" hay tres botones:
 
-## Árboles semánticos
+- Dictar reglas y hechos: agrega lo que se dice como una línea nueva.
+- Dictar meta: escucha la pregunta, la demuestra y responde en voz.
+- Escuchar resultado: lee en voz alta el último resultado.
 
-Se conserva el módulo del segundo parcial:
+La voz se reconoce en español de México. Se usa SpeechRecognition para convertir voz a texto y pyttsx3 para convertir texto a voz.
 
-- Extracción de átomos.
-- Conversión a fórmulas.
-- Construcción del árbol.
-- Identificación de ramas abiertas y cerradas.
-- Análisis de consistencia.
+
+LIMITACIONES
+
+En los encadenamientos, la conclusión y la meta deben ser una sola afirmación o negación. El árbol semántico admite hasta 500 nodos.
+

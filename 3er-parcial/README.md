@@ -5,60 +5,77 @@ Estefhany Betzabe Covarrubias Sánchez - Registro 23310387
 
 DESCRIPCIÓN
 
-Este proyecto extiende el motor de inferencia del 2do parcial. El motor lee reglas y hechos escritos en español, los convierte en fórmulas de lógica proposicional y razona con ellos. En el 3er parcial se agregaron el encadenamiento hacia adelante, el encadenamiento hacia atrás y la interfaz de voz. Todo el programa está en un solo archivo, motor_inferencia.py, dentro de la carpeta 3er-parcial.
+Este proyecto extiende el motor de inferencia del 2do parcial. Lee reglas y hechos escritos en español, los convierte en fórmulas de lógica proposicional y razona con ellos. Incluye árbol semántico, encadenamiento hacia adelante, encadenamiento hacia atrás e interfaz de voz. Todo está en un solo archivo, ElChido.py, dentro de la carpeta 3er-parcial.
 
 
 INSTALACIÓN
 
-Se necesita Python 3, micrófono y conexión a internet para el reconocimiento de voz.
+Se necesita Python 3.13, micrófono e internet. Con Python 3.15 puede fallar la instalación de PyAudio.
 
-1. Instalar las librerías:
-   pip install SpeechRecognition pyttsx3 PyAudio
-2. Ejecutar el programa:
-   python motor_inferencia.py
+1. Abrir una terminal en la carpeta 3er-parcial.
+2. Instalar las librerías (PowerShell):
+   & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m pip install pyttsx3 SpeechRecognition PyAudio
+3. Ejecutar el programa:
+   & "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" ElChido.py
 
 
 CÓMO ESCRIBIR REGLAS Y HECHOS
 
-Se escribe una regla o un hecho por línea. Ejemplo:
+En el cuadro de arriba se escribe una regla o un hecho por línea:
 
 Si es de día, entonces voy a trabajar
 Si llueve, entonces no voy a trabajar
 Es de día
 
-Se puede usar "no", "y" y "o". El árbol semántico también admite "si y solo si". Para generarlo se pulsa "Analizar árboles" o Ctrl + Enter.
+Las pestañas aparecen en blanco hasta que se pulsa un botón. Si no se ven los botones de abajo, maximizar la ventana.
+
+
+ÁRBOL SEMÁNTICO
+
+Pulsar "Analizar árboles". Se llenan las pestañas "Átomos y fórmulas", "Árbol semántico" y "Resultado".
 
 
 ENCADENAMIENTO HACIA ADELANTE
 
-Parte de los hechos conocidos y deduce todo lo que se puede concluir. Cuando se cumple la condición de una regla, la regla se dispara y su conclusión se guarda como un hecho nuevo. Se repite hasta que no haya nada nuevo.
+Parte de los hechos y deduce todo lo que se puede concluir con las reglas.
 
-Cómo usarlo: escribir las reglas y hechos, y pulsar "Ejecutar hacia adelante". Se muestra el orden en que se disparan las reglas, por ejemplo:
+Pulsar "Ejecutar hacia adelante". Con el ejemplo se muestra:
 
 R1 se dispara porque p es V → q = V
-
-También se muestra el estado de cada átomo: verdadero, falso, desconocido o contradictorio.
 
 
 ENCADENAMIENTO HACIA ATRÁS
 
-Parte de una meta y busca cómo demostrarla. Si la meta ya es un hecho, queda demostrada. Si no, busca reglas que la concluyan y trata de demostrar sus condiciones como submetas.
+Parte de una meta y busca las reglas y submetas que la demuestran.
 
-Cómo usarlo: abrir la pestaña "Hacia atrás", escribir la meta (por ejemplo, ¿voy a trabajar?) y pulsar "Demostrar meta". Se muestra la cadena de reglas y submetas que la justifican.
+1. Abrir la pestaña "Hacia atrás".
+2. Escribir la meta: ¿voy a trabajar?
+3. Pulsar "Demostrar meta". El resultado es META DEMOSTRADA.
+
+Con la meta ¿no voy a trabajar? el resultado es META NO DEMOSTRADA, porque no existe el hecho "llueve".
 
 
 INTERFAZ DE VOZ
 
-En la pestaña "Interfaz de voz" hay tres botones:
+Abrir la pestaña "Interfaz de voz". Después de pulsar un botón de dictado, esperar un segundo y hablar. El estado "Escuchando..." aparece arriba a la derecha.
 
-- Dictar reglas y hechos: agrega lo que se dice como una línea nueva.
-- Dictar meta: escucha la pregunta, la demuestra y responde en voz.
-- Escuchar resultado: lee en voz alta el último resultado.
+Preguntar por voz:
+1. Pulsar "Dictar meta".
+2. Decir: voy a trabajar
+3. El sistema responde en voz si se puede demostrar y muestra la cadena en "Hacia atrás".
 
-La voz se reconoce en español de México. Se usa SpeechRecognition para convertir voz a texto y pyttsx3 para convertir texto a voz.
+Agregar un hecho por voz:
+1. Pulsar "Dictar reglas y hechos".
+2. Decir: llueve
+3. Revisar que se haya agregado al cuadro de arriba.
+4. Pulsar "Ejecutar hacia adelante". El sistema avisa que hay una contradicción, porque se concluye "voy a trabajar" y "no voy a trabajar".
+
+Escuchar un resultado:
+Pulsar "Escuchar resultado" después de cualquier análisis.
+
+Si no detecta el micrófono, activarlo en Configuración de Windows > Privacidad y seguridad > Micrófono, incluyendo las aplicaciones de escritorio.
 
 
 LIMITACIONES
 
 En los encadenamientos, la conclusión y la meta deben ser una sola afirmación o negación. El árbol semántico admite hasta 500 nodos.
-
